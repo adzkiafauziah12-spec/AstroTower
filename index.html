@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AstroTower: Physics Battle Ultimate</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-blue: #3b82f6;
+            --primary-orange: #f97316;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            font-family: 'Rajdhani', sans-serif;
+            background: #020617;
+            color: white;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .orbitron { font-family: 'Orbitron', sans-serif; }
+
+        /* Cinematic Background */
+        .world-bg {
+            position: fixed;
+            inset: 0;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(76, 29, 149, 0.4) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(30, 58, 138, 0.4) 0%, transparent 50%),
+                url('https://images.unsplash.com/photo-1464802686167-b939a67e0b24?auto=format&fit=crop&q=80&w=2000');
+            background-size: cover;
+            background-position: center;
+            z-index: -2;
+        }
+
+        .planet-surface {
+            position: fixed;
+            bottom: 0; left: 0; width: 100%; height: 25vh;
+            background: linear-gradient(to top, #0f172a, transparent);
+            z-index: -1;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            opacity: 0.5;
+            animation: twinkle var(--duration) infinite ease-in-out;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.3); }
+        }
+
+        /* Realistic Tower Component */
+        .tower-segment {
+            width: clamp(50px, 8vw, 70px);
+            height: clamp(25px, 4vh, 35px);
+            position: relative;
+            background: 
+                linear-gradient(45deg, transparent 45%, rgba(255,255,255,0.15) 48%, rgba(255,255,255,0.15) 52%, transparent 55%),
+                linear-gradient(-45deg, transparent 45%, rgba(255,255,255,0.15) 48%, rgba(255,255,255,0.15) 52%, transparent 55%),
+                rgba(15, 23, 42, 0.8);
+            border: 2px solid;
+            margin-bottom: -2px;
+            animation: buildIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .tower-segment::after {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .tower-light {
+            position: absolute;
+            width: 4px; height: 4px;
+            border-radius: 50%;
+            background: #ff4444;
+            top: 2px; right: 2px;
+            box-shadow: 0 0 5px #ff4444;
+            animation: blink 1.2s infinite;
+        }
+
+        .satellite-dish {
+            width: 40px; height: 20px;
+            background: #94a3b8;
+            border-radius: 50% 50% 0 0;
+            position: absolute;
+            top: -20px; left: 50%;
+            transform: translateX(-50%);
+            border: 2px solid #475569;
+        }
+
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.1; } }
+        @keyframes buildIn { from { transform: translateY(-50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* UI Elements */
+        .glass {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+
+        .option-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .option-btn:not(:disabled):hover {
+            background: rgba(255,255,255,0.1);
+            transform: scale(1.02);
+        }
+
+        .option-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            filter: grayscale(0.8);
+        }
+
+        .correct-flash { background: rgba(34, 197, 94, 0.5) !important; border-color: #22c55e !important; }
+        .wrong-flash { background: rgba(239, 68, 68, 0.5) !important; border-color: #ef4444 !important; }
+
+        .shake { animation: shakeEffect 0.4s; }
+        @keyframes shakeEffect {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .split-divider {
+            position: absolute;
+            left: 50%; top: 0; width: 2px; height: 100%;
+            background: linear-gradient(to bottom, transparent, rgba(255,255,255,0.2), transparent);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+<div class="world-bg"></div>
+<div class="planet-surface"></div>
+<div id="stars-container"></div>
+
+<!-- MAIN MENU -->
+<div id="setup-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="glass p-10 rounded-[2rem] w-full max-w-5xl relative overflow-hidden">
+        <!-- Decoration -->
+        <div class="absolute -top-24 -left-24 w-64 h-64 bg-blue-500/20 rounded-full blur-3xl"></div>
+        <div class="absolute -bottom-24 -right-24 w-64 h-64 bg-orange-500/20 rounded-full blur-3xl"></div>
+
+        <div class="text-center relative z-10 mb-12">
+            <h1 class="orbitron text-6xl md:text-7xl font-black tracking-tighter text-white drop-shadow-2xl">
+                ASTRO<span class="text-blue-400">TOWER</span>
+            </h1>
+            <p class="orbitron text-cyan-400 tracking-[0.4em] text-sm mt-2 uppercase font-bold">Battle of Modern Physics</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-10 relative z-10">
+            <!-- Team 1 -->
+            <div class="space-y-5 p-6 rounded-2xl bg-white/5 border border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="w-3 h-3 rounded-full bg-blue-500 animate-pulse"></div>
+                    <label class="orbitron text-blue-400 text-sm font-bold uppercase">Sektor Alpha</label>
+                </div>
+                <input type="text" id="t1-name" class="w-full bg-black/40 border border-white/20 rounded-xl p-4 text-xl focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Nama Tim 1" value="ALPHA">
+                <div class="flex gap-4" id="t1-colors">
+                    <button data-color="#3b82f6" class="w-12 h-12 rounded-full bg-blue-500 ring-4 ring-white transition-all"></button>
+                    <button data-color="#06b6d4" class="w-12 h-12 rounded-full bg-cyan-500 hover:scale-110 transition-all"></button>
+                    <button data-color="#8b5cf6" class="w-12 h-12 rounded-full bg-violet-500 hover:scale-110 transition-all"></button>
+                </div>
+            </div>
+
+            <!-- Team 2 -->
+            <div class="space-y-5 p-6 rounded-2xl bg-white/5 border border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="w-3 h-3 rounded-full bg-orange-500 animate-pulse"></div>
+                    <label class="orbitron text-orange-400 text-sm font-bold uppercase">Sektor Omega</label>
+                </div>
+                <input type="text" id="t2-name" class="w-full bg-black/40 border border-white/20 rounded-xl p-4 text-xl focus:ring-2 focus:ring-orange-500 outline-none transition" placeholder="Nama Tim 2" value="OMEGA">
+                <div class="flex gap-4" id="t2-colors">
+                    <button data-color="#f97316" class="w-12 h-12 rounded-full bg-orange-500 ring-4 ring-white transition-all"></button>
+                    <button data-color="#ef4444" class="w-12 h-12 rounded-full bg-red-500 hover:scale-110 transition-all"></button>
+                    <button data-color="#eab308" class="w-12 h-12 rounded-full bg-yellow-500 hover:scale-110 transition-all"></button>
+                </div>
+            </div>
+        </div>
+
+        <button id="start-btn" class="w-full mt-10 bg-gradient-to-r from-blue-600 to-orange-600 hover:from-blue-500 hover:to-orange-500 text-white font-black py-5 rounded-2xl orbitron text-2xl transition transform active:scale-95 shadow-2xl">
+            SINKRONISASI TRANSMISI
+        </button>
+    </div>
+</div>
+
+<!-- GAME ARENA -->
+<div id="game-arena" class="hidden flex h-screen w-full relative">
+    <div class="split-divider"></div>
+
+    <!-- Team 1 Side -->
+    <div id="side-1" class="w-1/2 flex flex-col relative transition-colors duration-300">
+        <div class="p-6 flex justify-between items-center glass border-none rounded-none">
+            <div class="orbitron">
+                <h2 id="disp-1" class="font-black text-xl">ALPHA</h2>
+                <div class="text-xs opacity-60">TINGGI: <span id="h-1" class="text-white font-bold">0</span>m</div>
+            </div>
+            <div class="text-center">
+                <span class="text-[10px] uppercase opacity-50 block">Mission</span>
+                <span class="orbitron text-lg q-count">1/20</span>
+            </div>
+        </div>
+        <div class="p-8 flex-grow flex flex-col items-center">
+            <div class="glass p-6 rounded-3xl mb-8 w-full min-h-[160px] flex items-center justify-center text-center border-t-4 border-blue-500">
+                <p class="text-xl md:text-2xl font-bold leading-relaxed q-txt">Menerima sinyal...</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 w-full options-1"></div>
+        </div>
+        <div id="tower-1" class="absolute bottom-10 right-10 flex flex-col-reverse items-center pointer-events-none">
+            <div class="w-32 h-6 bg-slate-900 rounded-t-xl border-b-8 border-black shadow-2xl"></div>
+        </div>
+    </div>
+
+    <!-- Team 2 Side -->
+    <div id="side-2" class="w-1/2 flex flex-col relative transition-colors duration-300">
+        <div class="p-6 flex justify-between items-center glass border-none rounded-none">
+            <div class="text-center">
+                <span class="text-[10px] uppercase opacity-50 block">Mission</span>
+                <span class="orbitron text-lg q-count">1/20</span>
+            </div>
+            <div class="orbitron text-right">
+                <h2 id="disp-2" class="font-black text-xl text-orange-400">OMEGA</h2>
+                <div class="text-xs opacity-60">TINGGI: <span id="h-2" class="text-white font-bold">0</span>m</div>
+            </div>
+        </div>
+        <div class="p-8 flex-grow flex flex-col items-center">
+            <div class="glass p-6 rounded-3xl mb-8 w-full min-h-[160px] flex items-center justify-center text-center border-t-4 border-orange-500">
+                <p class="text-xl md:text-2xl font-bold leading-relaxed q-txt">Menerima sinyal...</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 w-full options-2"></div>
+        </div>
+        <div id="tower-2" class="absolute bottom-10 left-10 flex flex-col-reverse items-center pointer-events-none">
+            <div class="w-32 h-6 bg-slate-900 rounded-t-xl border-b-8 border-black shadow-2xl"></div>
+        </div>
+    </div>
+</div>
+
+<!-- WINNER OVERLAY -->
+<div id="winner-overlay" class="hidden fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-4">
+    <div class="glass p-12 rounded-[3rem] text-center max-w-lg w-full border-b-8 border-blue-500 transition-all scale-110">
+        <div class="text-8xl mb-6">🏆</div>
+        <h2 class="orbitron text-gray-400 text-lg tracking-widest uppercase">Misi Berhasil</h2>
+        <h1 id="winner-name" class="orbitron text-5xl font-black text-white my-4 uppercase">TIM ALPHA</h1>
+        <div class="bg-white/5 p-6 rounded-2xl mb-8">
+            <p class="text-xs text-gray-400 mb-1 uppercase tracking-tighter">Tinggi Komunikasi Akhir</p>
+            <p id="winner-h" class="text-4xl font-bold text-cyan-400 orbitron">400m</p>
+        </div>
+        <button onclick="location.reload()" class="w-full bg-white text-black font-black py-5 rounded-2xl orbitron text-xl hover:bg-cyan-400 transition transform active:scale-95 shadow-2xl">OPERASI ULANG</button>
+    </div>
+</div>
+
+<script>
+    // --- 100 SOAL SMA (Radiasi, Fotolistrik, Dualisme, Atom, Inti) ---
+    const rawData = [
+        // Radiasi Benda Hitam
+        {q: "Benda hitam sempurna memiliki emisivitas (e) sebesar...", a: ["0", "0,5", "1", "100"], c: 2},
+        {q: "Menurut Wien, jika suhu benda hitam naik, panjang gelombang maksimumnya akan...", a: ["Tetap", "Bertambah", "Berkurang", "Tak hingga"], c: 2},
+        {q: "Energi foton cahaya berbanding lurus dengan...", a: ["Amplitudo", "Kecepatan", "Frekuensi", "Massa"], c: 2},
+        {q: "Daya radiasi benda hitam berbanding lurus dengan suhu mutlak pangkat...", a: ["1", "2", "3", "4"], c: 3},
+        {q: "Perbandingan daya radiasi benda pada suhu 300K dan 600K adalah...", a: ["1:2", "1:4", "1:8", "1:16"], c: 3},
+        {q: "Warna pijar bintang yang menunjukkan suhu tertinggi adalah...", a: ["Merah", "Kuning", "Putih", "Biru"], c: 3},
+        {q: "Konstanta Planck bernilai...", a: ["6,6 x 10^-34 Js", "1,6 x 10^-19 Js", "3,0 x 10^8 Js", "9,1 x 10^-31 Js"], c: 0},
+        {q: "Satuan intensitas radiasi adalah...", a: ["Watt", "Joule", "Watt/m²", "Newton"], c: 2},
+        {q: "Lampu pijar mengubah energi listrik menjadi radiasi. Sebagian besar radiasi berupa...", a: ["UV", "Sinar-X", "Inframerah", "Gamma"], c: 2},
+        {q: "Teori Planck muncul untuk mengatasi 'Bencana ...' pada teori klasik.", a: ["Inframerah", "Ultraviolet", "Gamma", "X-Ray"], c: 1},
+        {q: "Satuan suhu dalam rumus pergeseran Wien harus dalam...", a: ["Celcius", "Fahrenheit", "Kelvin", "Reamur"], c: 2},
+        {q: "Konstanta pergeseran Wien besarnya sekitar 2,9 x 10^-3. Satuan yang benar adalah...", a: ["m.K", "m/K", "K/m", "J.K"], c: 0},
+        {q: "Energi 1 mol foton disebut...", a: ["1 Einstein", "1 Planck", "1 Bohr", "1 Newton"], c: 0},
+        {q: "Permukaan yang paling baik menyerap radiasi adalah yang berwarna...", a: ["Putih mengkilap", "Merah muda", "Hitam kusam", "Perak"], c: 2},
+        {q: "Grafik radiasi benda hitam menunjukkan spektrum yang bersifat...", a: ["Garis", "Diskrit", "Kontinu", "Patah-patah"], c: 2},
+        {q: "Jika panjang gelombang maksimum adalah 600 nm pada suhu T, maka pada 2T menjadi...", a: ["1200 nm", "600 nm", "300 nm", "150 nm"], c: 2},
+        {q: "Energi foton hf. Jika frekuensi cahaya biru 2 kali cahaya merah, maka energi foton biru adalah...", a: ["1/2 merah", "Sama", "2 kali merah", "4 kali merah"], c: 2},
+        {q: "Hukum Stefan-Boltzmann berlaku untuk benda hitam. Jika e < 1, benda disebut...", a: ["Benda putih", "Benda kelabu", "Benda transparan", "Benda padat"], c: 1},
+        {q: "Efek rumah kaca terjadi karena atmosfer menahan radiasi...", a: ["UV", "Tampak", "Inframerah", "Gamma"], c: 2},
+        {q: "Benda yang menyerap semua radiasi disebut...", a: ["Absorber sempurna", "Reflektor sempurna", "Emitter nol", "Isolator"], c: 0},
+
+        // Efek Fotolistrik
+        {q: "Efek fotolistrik membuktikan cahaya bersifat sebagai...", a: ["Gelombang", "Partikel", "Arus magnet", "Medium"], c: 1},
+        {q: "Elektron yang keluar dari logam pada efek fotolistrik disebut...", a: ["Positron", "Foton", "Fotoelektron", "Neutron"], c: 2},
+        {q: "Energi kinetik fotoelektron bergantung pada...", a: ["Intensitas cahaya", "Lama penyinaran", "Frekuensi cahaya", "Luas logam"], c: 2},
+        {q: "Energi minimum untuk melepas elektron dari logam disebut...", a: ["Energi kinetik", "Fungsi kerja", "Energi ionisasi", "Energi potensial"], c: 1},
+        {q: "Agar terjadi efek fotolistrik, frekuensi cahaya harus ... frekuensi ambang.", a: ["Sama", "Lebih kecil", "Lebih besar", "Nol"], c: 2},
+        {q: "Menaikkan intensitas cahaya pada efek fotolistrik akan menambah...", a: ["Laju elektron", "Energi kinetik", "Jumlah elektron per detik", "Fungsi kerja"], c: 2},
+        {q: "Potensial penghenti (V0) digunakan untuk menghentikan...", a: ["Cahaya", "Arus fotolistrik", "Foton", "Proton"], c: 1},
+        {q: "Besar eV (elektron-Volt) setara dengan...", a: ["1,6 x 10^-19 J", "6,6 x 10^-34 J", "1,0 J", "9 x 10^9 J"], c: 0},
+        {q: "Siapa yang menjelaskan efek fotolistrik secara kuantum?", a: ["Newton", "Maxwell", "Einstein", "Dalton"], c: 2},
+        {q: "Grafik Ek terhadap frekuensi memiliki gradien senilai...", a: ["Massa elektron", "Muatan elektron", "Konstanta Planck", "Fungsi kerja"], c: 2},
+        {q: "Apakah menaikkan intensitas bisa mengeluarkan elektron jika f < f0?", a: ["Bisa", "Tidak bisa", "Bisa setelah lama", "Bisa jika logam panas"], c: 1},
+        {q: "Pada logam dengan W0=2eV, disinari cahaya 5eV. Ek elektron adalah...", a: ["7 eV", "5 eV", "3 eV", "2,5 eV"], c: 2},
+        {q: "Panjang gelombang ambang λ0. Efek terjadi jika cahaya datang memiliki λ...", a: ["λ > λ0", "λ < λ0", "λ = λ0 saja", "λ tak hingga"], c: 1},
+        {q: "Efek fotolistrik diaplikasikan pada alat...", a: ["Baterai", "Panel surya", "Lampu pijar", "Motor listrik"], c: 1},
+        {q: "Sinar-X ditemukan oleh...", a: ["Einstein", "Rontgen", "Curie", "Becquerel"], c: 1},
+        {q: "Sinar-X dihasilkan saat elektron berkecepatan tinggi menumbuk...", a: ["Logam target", "Gas mulia", "Udara", "Air"], c: 0},
+        {q: "Dalam rumus Ek = hf - hf0, hf0 adalah...", a: ["Energi kinetik", "Energi foton", "Fungsi kerja", "Energi total"], c: 2},
+        {q: "Satuan frekuensi adalah...", a: ["Joule", "Hertz", "Volt", "Meter"], c: 1},
+        {q: "Efek fotolistrik tidak terjadi pada frekuensi rendah karena energi foton ... fungsi kerja.", a: [">", "=", "<", ">>"], c: 2},
+        {q: "Fungsi kerja logam bergantung pada...", a: ["Warna cahaya", "Jenis logam", "Intensitas", "Suhu"], c: 1},
+
+        // Dualisme & Compton
+        {q: "Hamburan foton oleh elektron diam disebut efek...", a: ["Zeeman", "Compton", "Doppler", "Tyndall"], c: 1},
+        {q: "Pada efek Compton, panjang gelombang foton setelah tumbukan menjadi...", a: ["Sama", "Lebih pendek", "Lebih panjang", "Nol"], c: 2},
+        {q: "Selisih panjang gelombang Compton terbesar terjadi pada sudut...", a: ["0°", "90°", "180°", "45°"], c: 2},
+        {q: "Panjang gelombang de Broglie dirumuskan λ = ...", a: ["hf", "mc²", "h/p", "p/h"], c: 2},
+        {q: "Momentum foton adalah p = ...", a: ["hλ", "h/λ", "mc", "1/2mv²"], c: 1},
+        {q: "Dualisme berarti cahaya bertindak sebagai...", a: ["Massa & Berat", "Suhu & Tekanan", "Gelombang & Partikel", "Listrik & Magnet"], c: 2},
+        {q: "Partikel bermassa m bergerak v. Jika v naik 2x, λ de Broglie menjadi...", a: ["2x", "4x", "1/2x", "Tetap"], c: 2},
+        {q: "Eksperimen Davisson-Germer membuktikan elektron bisa mengalami...", a: ["Pembakaran", "Difraksi", "Ionisasi", "Peluruhan"], c: 1},
+        {q: "Mikroskop elektron lebih teliti karena λ elektron ... λ cahaya.", a: [">", "<", "=", ">>"], c: 1},
+        {q: "Prinsip Ketidakpastian dikemukakan oleh...", a: ["Heisenberg", "Pauli", "Schrodinger", "Bohr"], c: 0},
+        {q: "Ketidakpastian menentukan posisi dan ... secara bersamaan.", a: ["Massa", "Suhu", "Momentum", "Muatan"], c: 2},
+        {q: "Sinar-X memiliki daya tembus besar karena frekuensinya sangat...", a: ["Rendah", "Sedang", "Tinggi", "Nol"], c: 2},
+        {q: "Foton tidak memiliki massa diam, tapi memiliki...", a: ["Muatan", "Momentum", "Massa berat", "Bau"], c: 1},
+        {q: "Semakin besar massa benda makroskopis, λ de Broglie akan semakin...", a: ["Besar", "Kecil", "Terlihat", "Tetap"], c: 1},
+        {q: "Cahaya biru memiliki energi lebih ... dibanding cahaya merah.", a: ["Besar", "Kecil", "Sama", "Lemah"], c: 0},
+        {q: "Hamburan Compton membuktikan bahwa foton memiliki...", a: ["Warna", "Muatan", "Momentum", "Massa diam"], c: 2},
+        {q: "Besarnya h/mc disebut panjang gelombang...", a: ["Planck", "Compton", "Wien", "Bohr"], c: 1},
+        {q: "Energi foton hc/λ. Jika λ diperkecil 2x, energi menjadi...", a: ["1/2x", "2x", "4x", "Tetap"], c: 1},
+        {q: "Gelombang de Broglie adalah gelombang...", a: ["Mekanik", "Elektromagnetik", "Materi", "Suara"], c: 2},
+        {q: "Sifat partikel cahaya muncul pada fenomena...", a: ["Interferensi", "Difraksi", "Efek Fotolistrik", "Polarisasi"], c: 2},
+
+        // Teori Atom
+        {q: "Model atom 'Bola Pejal' milik...", a: ["Dalton", "Thomson", "Bohr", "Rutherford"], c: 0},
+        {q: "Penemu elektron melalui percobaan sinar katoda adalah...", a: ["Millikan", "Thomson", "Rutherford", "Chadwick"], c: 1},
+        {q: "Model atom 'Roti Kismis' adalah teori...", a: ["Dalton", "Thomson", "Bohr", "Rutherford"], c: 1},
+        {q: "Percobaan hamburan sinar alfa lempeng emas dilakukan oleh...", a: ["Dalton", "Thomson", "Rutherford", "Bohr"], c: 2},
+        {q: "Rutherford menyatakan atom memiliki ... yang bermuatan positif.", a: ["Kulit", "Elektron", "Inti (Nukleus)", "Awan"], c: 2},
+        {q: "Kelemahan Rutherford: tidak bisa menjelaskan mengapa elektron tidak ... ke inti.", a: ["Lari", "Jatuh", "Menguap", "Meledak"], c: 1},
+        {q: "Bohr menyatakan elektron mengelilingi inti pada lintasan yang...", a: ["Bebas", "Spiral", "Terkuantisasi (Stasioner)", "Elips"], c: 2},
+        {q: "Elektron pindah ke kulit lebih dalam akan ... foton.", a: ["Menyerap", "Memancarkan", "Menciptakan", "Menghilangkan"], c: 1},
+        {q: "Pindahnya elektron ke kulit lebih luar disebut...", a: ["Ionisasi", "Eksitasi", "Peluruhan", "Fusi"], c: 1},
+        {q: "Deret spektrum atom Hidrogen yang jatuh ke n=1 adalah deret...", a: ["Lyman", "Balmer", "Paschen", "Brackett"], c: 0},
+        {q: "Deret Balmer menghasilkan spektrum cahaya...", a: ["UV", "Tampak", "Inframerah", "Radio"], c: 1},
+        {q: "Bilangan kuantum utama (n) menyatakan...", a: ["Bentuk orbital", "Arah spin", "Tingkat energi/kulit", "Subkulit"], c: 2},
+        {q: "Mekanika Kuantum menyatakan posisi elektron sebagai...", a: ["Lintasan pasti", "Titik diam", "Kebolehjadian (Orbital)", "Garis lurus"], c: 2},
+        {q: "Penemu neutron adalah...", a: ["Rutherford", "Thomson", "Chadwick", "Bohr"], c: 2},
+        {q: "Atom dengan nomor atom sama tapi massa berbeda disebut...", a: ["Isoton", "Isotop", "Isobar", "Isomer"], c: 1},
+        {q: "Massa atom terpusat di...", a: ["Elektron", "Lintasan", "Inti", "Kulit"], c: 2},
+        {q: "Gaya yang mengikat elektron pada inti adalah gaya...", a: ["Gravitasi", "Coulomb", "Magnet", "Gesek"], c: 1},
+        {q: "Bilangan kuantum spin menyatakan...", a: ["Kulit", "Arah rotasi elektron", "Bentuk", "Energi"], c: 1},
+        {q: "Isoton adalah atom dengan jumlah ... yang sama.", a: ["Proton", "Elektron", "Neutron", "Massa"], c: 2},
+        {q: "Isobar memiliki nomor ... yang sama.", a: ["Atom", "Massa", "Neutron", "Proton"], c: 1},
+
+        // Fisika Inti
+        {q: "Lambang Z pada unsur menyatakan jumlah...", a: ["Neutron", "Proton", "Massa", "Nukleon"], c: 1},
+        {q: "Lambang A pada unsur menyatakan jumlah...", a: ["Proton", "Neutron", "Proton+Neutron", "Elektron"], c: 2},
+        {q: "Selisih massa inti dengan massa nukleon penyusun disebut...", a: ["Energi ikat", "Defek massa", "Massa jenis", "Isotop"], c: 1},
+        {q: "Energi ikat inti berasal dari perubahan ... menjadi energi.", a: ["Suhu", "Kecepatan", "Massa (Defek)", "Volume"], c: 2},
+        {q: "Reaksi penggabungan dua inti ringan menjadi inti berat disebut...", a: ["Fisi", "Fusi", "Peluruhan", "Oksidasi"], c: 1},
+        {q: "Reaksi pembelahan inti berat menjadi inti ringan disebut...", a: ["Fisi", "Fusi", "Ionisasi", "Reduksi"], c: 0},
+        {q: "Sinar radioaktif yang bermuatan positif (+2) adalah...", a: ["Alfa", "Beta", "Gamma", "Sinar-X"], c: 0},
+        {q: "Sinar Beta identik dengan...", a: ["Inti Helium", "Foton", "Elektron", "Neutron"], c: 2},
+        {q: "Sinar yang memiliki daya tembus paling kuat adalah...", a: ["Alfa", "Beta", "Gamma", "Katoda"], c: 2},
+        {q: "Alat pencacah radioaktif yang terkenal adalah tabung...", a: ["Venturi", "Pitot", "Geiger-Muller", "Torricelli"], c: 2},
+        {q: "Waktu paruh adalah waktu yang dibutuhkan agar zat sisa...", a: ["Habis", "Setengahnya", "Seperempatnya", "Tetap"], c: 1},
+        {q: "Massa 1 sma setara dengan energi ... MeV.", a: ["9,31", "93,1", "931", "9310"], c: 2},
+        {q: "Reaktor nuklir menggunakan reaksi fisi berantai yang...", a: ["Tidak terkendali", "Terkendali", "Sangat panas", "Alami"], c: 1},
+        {q: "Moderator pada reaktor berfungsi untuk memperlambat...", a: ["Elektron", "Neutron", "Proton", "Foton"], c: 1},
+        {q: "Matahari menghasilkan energi melalui reaksi...", a: ["Kimia", "Fisi", "Fusi", "Bakar"], c: 2},
+        {q: "Setelah 2 waktu paruh, sisa zat radioaktif adalah...", a: ["1/2", "1/4", "1/8", "0"], c: 1},
+        {q: "Sinar Gamma tidak dibelokkan medan magnet karena...", a: ["Sangat cepat", "Tidak bermuatan", "Bermassa besar", "Bermuatan netral"], c: 1},
+        {q: "Pemancaran sinar alfa menyebabkan nomor atom berkurang...", a: ["1", "2", "3", "4"], c: 1},
+        {q: "Pemancaran sinar alfa menyebabkan nomor massa berkurang...", a: ["1", "2", "3", "4"], c: 3},
+        {q: "Radioisotop C-14 digunakan untuk...", a: ["PLTN", "Uji las", "Umur fosil", "Pupuk"], c: 2}
+    ];
+
+    // --- GAME ENGINE ---
+    let team1 = { name: "ALPHA", color: "#3b82f6", h: 0, status: 'ready' };
+    let team2 = { name: "OMEGA", color: "#f97316", h: 0, status: 'ready' };
+    let missionPool = [];
+    let curIdx = 0;
+    let turnLocked = false;
+
+    // Build Stars
+    const sc = document.getElementById('stars-container');
+    for(let i=0; i<150; i++) {
+        const s = document.createElement('div');
+        s.className = 'star';
+        s.style.width = s.style.height = Math.random()*3+'px';
+        s.style.left = Math.random()*100+'%';
+        s.style.top = Math.random()*100+'%';
+        s.style.setProperty('--duration', (Math.random()*3+2)+'s');
+        sc.appendChild(s);
+    }
+
+    // Color Pickers
+    document.querySelectorAll('#t1-colors button').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#t1-colors button').forEach(x => x.classList.remove('ring-4','ring-white'));
+        b.classList.add('ring-4','ring-white');
+        team1.color = b.dataset.color;
+    });
+    document.querySelectorAll('#t2-colors button').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#t2-colors button').forEach(x => x.classList.remove('ring-4','ring-white'));
+        b.classList.add('ring-4','ring-white');
+        team2.color = b.dataset.color;
+    });
+
+    // Start Logic
+    document.getElementById('start-btn').onclick = () => {
+        team1.name = document.getElementById('t1-name').value || "ALPHA";
+        team2.name = document.getElementById('t2-name').value || "OMEGA";
+        document.getElementById('disp-1').innerText = team1.name;
+        document.getElementById('disp-1').style.color = team1.color;
+        document.getElementById('disp-2').innerText = team2.name;
+        document.getElementById('disp-2').style.color = team2.color;
+
+        missionPool = [...rawData].sort(() => 0.5 - Math.random()).slice(0, 20);
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('game-arena').classList.remove('hidden');
+        renderMission();
+    };
+
+    function renderMission() {
+        if(curIdx >= missionPool.length) {
+            endGame();
+            return;
+        }
+
+        const q = missionPool[curIdx];
+        team1.status = 'ready';
+        team2.status = 'ready';
+        turnLocked = false;
+
+        document.querySelectorAll('.q-count').forEach(el => el.innerText = `${curIdx+1}/20`);
+        document.querySelectorAll('.q-txt').forEach(el => el.innerText = q.q);
+        
+        buildSide(1, q);
+        buildSide(2, q);
+    }
+
+    function buildSide(teamNum, q) {
+        const grid = document.querySelector(`.options-${teamNum}`);
+        grid.innerHTML = '';
+        q.a.forEach((txt, i) => {
+            const btn = document.createElement('button');
+            btn.className = "glass option-btn p-4 rounded-2xl text-left flex items-center gap-4 group";
+            btn.innerHTML = `
+                <span class="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center orbitron font-bold text-gray-400 group-hover:text-white transition-colors">${String.fromCharCode(65+i)}</span>
+                <span class="text-sm md:text-base">${txt}</span>
+            `;
+            btn.onclick = () => processInput(teamNum, i);
+            grid.appendChild(btn);
+        });
+    }
+
+    function processInput(teamNum, choice) {
+        if(turnLocked) return;
+        
+        const q = missionPool[curIdx];
+        const correct = choice === q.c;
+        const acting = teamNum === 1 ? team1 : team2;
+        const other = teamNum === 1 ? team2 : team1;
+        const sideEl = document.getElementById(`side-${teamNum}`);
+        const grid = document.querySelector(`.options-${teamNum}`);
+
+        if(correct) {
+            turnLocked = true; // Jawaban benar -> kunci semua
+            acting.h += 20;
+            addTowerBlock(teamNum, acting.color);
+            sideEl.classList.add('correct-flash');
+            
+            // Tandai jawaban benar di kedua sisi sebelum pindah
+            highlight(1, q.c, true);
+            highlight(2, q.c, true);
+
+            setTimeout(() => {
+                sideEl.classList.remove('correct-flash');
+                curIdx++;
+                renderMission();
+            }, 1000);
+        } else {
+            // Jawaban SALAH
+            acting.h = Math.max(0, acting.h - 5);
+            acting.status = 'failed';
+            removeTowerBlock(teamNum);
+            
+            sideEl.classList.add('shake', 'wrong-flash');
+            // Disable tombol di sisi yang salah
+            Array.from(grid.children).forEach(btn => btn.disabled = true);
+            
+            setTimeout(() => {
+                sideEl.classList.remove('shake', 'wrong-flash');
+            }, 500);
+
+            // Jika kedua tim sudah gagal menjawab soal ini
+            if(other.status === 'failed') {
+                curIdx++;
+                setTimeout(renderMission, 1000);
+            }
+        }
+
+        document.getElementById(`h-1`).innerText = team1.h;
+        document.getElementById(`h-2`).innerText = team2.h;
+    }
+
+    function highlight(side, idx, isCorrect) {
+        const grid = document.querySelector(`.options-${side}`);
+        if(grid.children[idx]) {
+            grid.children[idx].classList.add(isCorrect ? 'correct-flash' : 'wrong-flash');
+        }
+    }
+
+    function addTowerBlock(team, color) {
+        const v = document.getElementById(`tower-${team}`);
+        const dish = v.querySelector('.satellite-dish');
+        if(dish) dish.remove();
+
+        const b = document.createElement('div');
+        b.className = 'tower-segment';
+        b.style.borderColor = color;
+        b.style.boxShadow = `0 0 20px ${color}33`;
+        
+        const l = document.createElement('div');
+        l.className = 'tower-light';
+        b.appendChild(l);
+
+        const d = document.createElement('div');
+        d.className = 'satellite-dish';
+        b.appendChild(d);
+
+        v.appendChild(b);
+    }
+
+    function removeTowerBlock(team) {
+        const v = document.getElementById(`tower-${team}`);
+        const blocks = v.querySelectorAll('.tower-segment');
+        if(blocks.length > 0) {
+            blocks[blocks.length-1].remove();
+            const left = v.querySelectorAll('.tower-segment');
+            if(left.length > 0) {
+                const d = document.createElement('div');
+                d.className = 'satellite-dish';
+                left[left.length-1].appendChild(d);
+            }
+        }
+    }
+
+    function endGame() {
+        document.getElementById('winner-overlay').classList.remove('hidden');
+        const winner = team1.h >= team2.h ? team1 : team2;
+        document.getElementById('winner-name').innerText = winner.name;
+        document.getElementById('winner-name').style.color = winner.color;
+        document.getElementById('winner-h').innerText = winner.h + 'm';
+        document.getElementById('winner-overlay').querySelector('.glass').style.borderColor = winner.color;
+    }
+</script>
+
+</body>
+</html>
+
